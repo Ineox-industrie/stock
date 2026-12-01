@@ -69,12 +69,13 @@ input:focus,select:focus{outline:2px solid #93c5fd;border-color:#60a5fa}
 .users .ini{display:block;width:44px;height:44px;line-height:44px;border-radius:50%;background:var(--pri);color:#fff;margin:0 auto 6px;font-size:17px}
 header .st{cursor:pointer}
 .counter{font:700 40px system-ui,sans-serif;text-align:center;margin:8px 0}
-#print{display:none}
+#cDiag{white-space:pre-line}
+#print{position:absolute;left:-10000px;top:0;width:210mm}
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff}
   body>*:not(#print){display:none!important}
-  #print{display:block}
+  #print{display:block;position:static;width:auto}
   .sheet{width:210mm;height:297mm;position:relative;overflow:hidden;page-break-after:always;break-after:page}
   .sheet:last-child{page-break-after:auto;break-after:auto}
 }
@@ -122,7 +123,7 @@ header .st{cursor:pointer}
   <div class="card">
     <div class="video" id="vidBox"><video id="vid" playsinline muted></video><div class="aim"></div>
       <div class="tools"><button id="bTorch" class="hide">Lampe</button></div></div>
-    <p class="mute" id="scanMsg">Visez le QR code de la pièce.</p>
+    <p class="mute" id="scanMsg">Visez le QR code ou le code-barres de la pièce.</p>
     <div class="row"><button class="btn" id="bCam">Démarrer la caméra</button></div>
   </div>
   <div class="card">
@@ -215,7 +216,7 @@ header .st{cursor:pointer}
 <section id="v-lab" class="hide">
   <div class="card">
     <h2>Étiquettes QR (planche A4)</h2>
-    <p class="mute">Le QR imprimé contient <span class="code">STOCKREF:</span> suivi de la référence. L'application le distingue ainsi des codes pièces fournisseur et le reconnaît sans association.</p>
+    <p class="mute">Mise en page : QR en haut à gauche, référence à sa droite, désignation en dessous. Le QR imprimé contient <span class="code">STOCKREF:</span> suivi de la référence. L'application le distingue ainsi des codes pièces fournisseur et le reconnaît sans association.</p>
     <input id="lSearch" placeholder="Filtrer" autocomplete="off">
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lNoCode" style="width:20px;height:20px" checked> Seulement les références sans code pièce associé</label>
     <div class="row" style="margin-top:6px"><button class="btn sec" id="lAll" style="margin:0">Tout cocher</button><button class="btn sec" id="lNone" style="margin:0">Tout décocher</button></div>
@@ -227,6 +228,7 @@ header .st{cursor:pointer}
     <div class="row"><div><label>Largeur étiq. (mm)</label><input id="lw" type="number" step="0.1"></div><div><label>Hauteur étiq. (mm)</label><input id="lh" type="number" step="0.1"></div></div>
     <div class="row"><div><label>Marge haut (mm)</label><input id="lmt" type="number" step="0.1"></div><div><label>Marge gauche (mm)</label><input id="lml" type="number" step="0.1"></div></div>
     <div class="row"><div><label>Écart horiz. (mm)</label><input id="lgx" type="number" step="0.1"></div><div><label>Écart vert. (mm)</label><input id="lgy" type="number" step="0.1"></div></div>
+    <div class="row"><div><label>QR code (mm, 30 max)</label><input id="lq" type="number" step="0.5" min="10" max="30"></div><div><label>Zone vide à droite (mm)</label><input id="lmr" type="number" step="0.5" min="0"></div></div>
     <label>Commencer à l'étiquette n° (planche entamée)</label><input id="lstart" type="number" min="1" value="1">
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lOutline" style="width:20px;height:20px"> Imprimer le contour (test d'alignement sur papier blanc)</label>
     <p class="mute" id="lSum"></p>
@@ -259,6 +261,10 @@ header .st{cursor:pointer}
     <h2>Utilisation</h2>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="cAuto" style="width:20px;height:20px"> Relancer la caméra après chaque validation</label>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="cSound" style="width:20px;height:20px"> Bip et vibration</label>
+    <label for="cEngine">Lecteur de codes</label>
+    <select id="cEngine"><option value="auto">Automatique (Chrome, sinon ZXing)</option><option value="native">Chrome natif uniquement</option><option value="zxing">ZXing intégré (si un téléphone lit mal)</option></select>
+    <button class="btn sec" id="bDiag">Tester le lecteur de ce téléphone</button>
+    <p class="mute" id="cDiag"></p>
     <label for="cIdle">Retour à l'accueil (choix de l'utilisateur) après inactivité, en minutes (0 = jamais)</label><input id="cIdle" type="number" min="0" step="1" inputmode="numeric">
     <button class="btn sec" id="bChUser">Changer d'utilisateur</button>
     <p class="mute" id="cUser"></p>
@@ -388,6 +394,55 @@ const QR = (() => {
 
 </script>
 <script>
+// Mise en page des etiquettes : QR en haut a gauche (30 mm max), reference sur une ligne a droite du QR
+// et centree verticalement sur lui, designation en dessous du QR, la plus grande possible sur 2 lignes max.
+const Labels = (() => {
+  const PAD = 2, GAP = 1.5, PT = 25.4 / 72; // marges internes (mm), 1 pt en mm
+  const rightOf = L => Math.max(PAD, +L.mr || 0); // zone laissee vide a droite de l'etiquette (mm)
+  function qrSize(L) { // 30 mm max, et jamais plus que ce qui laisse la place a la designation demandee
+    const max = Math.min(30, L.h - 2 * PAD, (L.w - rightOf(L) + PAD) * 0.55);
+    return Math.max(10, Math.min(L.q || 30, max));
+  }
+  function html(it, L, prefix, outline) {
+    const q = qrSize(L), desTop = PAD + q + GAP, R = rightOf(L);
+    return `<div class="lab2${outline ? ' outline' : ''}" style="width:${L.w}mm;height:${L.h}mm">` +
+      `<div class="q" style="left:${PAD}mm;top:${PAD}mm;width:${q}mm;height:${q}mm">${QR.svg(prefix + it.ref, 1)}</div>` +
+      `<div class="r" style="left:${PAD + q + GAP}mm;right:${R}mm;top:${PAD}mm;height:${q}mm"><span>${esc(it.ref)}</span></div>` +
+      (L.h - PAD - desTop > 1 ? `<div class="d" style="left:${PAD}mm;right:${R}mm;top:${desTop}mm;bottom:${PAD}mm"><span>${esc(it.des)}</span></div>` : '') +
+      `</div>`;
+  }
+  // Ajuste les tailles de police apres insertion dans la page (mesure reelle)
+  function fit(root) {
+    root.querySelectorAll('.lab2').forEach(lab => {
+      const r = lab.querySelector('.r'), rs = r.querySelector('span');
+      const rMax = Math.min(r.clientHeight * 0.45 / (96 / 72), 26); // pt
+      let pt = rMax; rs.style.fontSize = pt + 'pt';
+      while (rs.scrollWidth > r.clientWidth && pt > 5) { pt -= 0.5; rs.style.fontSize = pt + 'pt'; }
+      lab.dataset.refPt = pt; lab.dataset.refCut = rs.scrollWidth > r.clientWidth ? 1 : 0;
+      const d = lab.querySelector('.d'); if (!d) { lab.dataset.desPt = 0; return; }
+      const ds = d.querySelector('span'), H = d.clientHeight, W = d.clientWidth;
+      const lines = () => Math.round(ds.offsetHeight / (parseFloat(getComputedStyle(ds).lineHeight)));
+      pt = Math.min(H / 1.15 / (96 / 72), 40); ds.style.fontSize = pt + 'pt';
+      while ((ds.offsetHeight > H + 0.5 || ds.scrollWidth > W + 0.5 || lines() > 2) && pt > 4) { pt -= 0.25; ds.style.fontSize = pt + 'pt'; }
+      lab.dataset.desPt = pt; lab.dataset.desCut = (ds.offsetHeight > H + 0.5 || lines() > 2) ? 1 : 0;
+      if (lab.dataset.desCut === '1') d.classList.add('clamp');
+    });
+  }
+  const css = `.lab2{position:relative;overflow:hidden;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;box-sizing:border-box}
+.lab2.outline{outline:.2mm dashed #999;outline-offset:-.1mm}
+.lab2>div{position:absolute}
+.lab2 .q svg{width:100%;height:100%;display:block}
+.lab2 .r{display:flex;align-items:center;overflow:hidden}
+.lab2 .r span{white-space:nowrap;font-weight:700;line-height:1;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.lab2 .d{overflow:hidden}
+.lab2 .d span{display:block;line-height:1.12;overflow-wrap:normal}
+.lab2 .d.clamp span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}`;
+  return { html, fit, css, qrSize, rightOf };
+})();
+
+document.head.insertAdjacentHTML('beforeend', '<style>' + Labels.css + '</style>');
+</script>
+<script>
 'use strict';
 /* ==== CONFIGURATION PAR DEFAUT (modifiable dans Reglages) ==== */
 const DEFAULTS = {
@@ -395,8 +450,8 @@ const DEFAULTS = {
   clientId: '',            // ID d'application (client)
   filePath: '/Stock/Stock.xlsx',
   graphBase: '',
-  autoCam: true, sound: true, idleMin: 15,
-  label: { c: 3, r: 8, w: 70, h: 37, mt: 0.5, ml: 0, gx: 0, gy: 0 }
+  autoCam: true, sound: true, idleMin: 15, engine: 'auto',
+  label: { c: 2, r: 5, w: 104, h: 51, mt: 21, ml: 1, gx: 0, gy: 0, mr: 15, q: 30 }, labelV: 2
 };
 // Prefixe des QR imprimes par l'application : distingue une etiquette magasin d'un code piece.
 const LABEL_PREFIX = 'STOCKREF:';
@@ -415,6 +470,7 @@ const store = { // localStorage, avec repli en memoire si indisponible
   del(k) { delete MEM[k]; try { localStorage.removeItem('stk_' + k); } catch {} }
 };
 const cfg = Object.assign({}, DEFAULTS, store.get('cfg', {}));
+if ((store.get('cfg', {}).labelV || 1) < DEFAULTS.labelV) { cfg.label = Object.assign({}, DEFAULTS.label); cfg.labelV = DEFAULTS.labelV; try { localStorage.setItem('stk_cfg', JSON.stringify(cfg)); } catch {} }
 cfg.label = Object.assign({}, DEFAULTS.label, cfg.label || {});
 const saveCfg = () => store.set('cfg', cfg);
 if (window.STOCK_PRESET) { Object.assign(cfg, window.STOCK_PRESET.cfg || {}); if (window.STOCK_PRESET.tok) store.set('tok', window.STOCK_PRESET.tok); } // simulation / pre-configuration
@@ -543,6 +599,13 @@ function itemOf(r) {
   return { index: r.index, values: v, ref: String(g('ref') ?? '').trim(), des: g('des') ?? '', qte: toNum(g('qte')), prix: g('prix'), emp: g('emp') ?? '' };
 }
 const items = () => D.stock.rows.map(itemOf).filter(i => i.ref);
+const refKey = r => { let k = String(r ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[\s\-_.\/\\‐-―]+/g, '');
+  if (/^\d+$/.test(k)) k = k.replace(/^0+(?=\d)/, ''); return k; };
+const similarRefs = ref => { const k = refKey(ref); return k ? items().filter(i => refKey(i.ref) === k) : []; };
+// Excel convertit "0123" en 123, "12-05" en date, "1E5" en 100000... : on force le texte avec une apostrophe
+const asText = v => { const t = String(v ?? ''); return /^[=+\-@]/.test(t) || /^\s*[\d.,\-\/:\sEe]+\s*$/.test(t) ? "'" + t : t; };
+function findDups() { const m = new Map(); items().forEach(i => { const k = refKey(i.ref); if (!k) return; (m.get(k) || m.set(k, []).get(k)).push(i.ref); });
+  return [...m.values()].filter(a => a.length > 1); }
 const findRef = ref => { const k = String(ref).trim().toLowerCase(); return items().find(i => i.ref.toLowerCase() === k) || null; };
 
 async function loadStock() { D.stock = parseStock(await G.tableValues(T_STOCK)); }
@@ -602,7 +665,7 @@ async function freshItem(ref) {
 function codeRow(code, ref) {
   const h = D.codeHeaders, row = h.map(() => '');
   const set = (k, v) => { const i = h.indexOf(k); if (i >= 0) row[i] = v; };
-  set('codeqr', code); set('reference', ref); set('associele', nowStr()); set('par', curUser()); return row;
+  set('codeqr', asText(code)); set('reference', asText(ref)); set('associele', nowStr()); set('par', curUser()); return row;
 }
 async function addCodes(list) { // list: [[code, ref]]
   if (!list.length) return;
@@ -613,7 +676,7 @@ async function addCodes(list) { // list: [[code, ref]]
 /* Journal des mouvements, avec file d'attente si l'ecriture echoue */
 function movRow(m) {
   const h = D.movHeaders, row = h.map(() => '');
-  const map = { date: m.date, type: m.type, reference: m.ref, designation: m.des, quantite: m.q, stockavant: m.before, stockapres: m.after, codescanne: m.code || '', typedecode: m.kind || codeKind(m.code).type, utilisateur: m.user };
+  const map = { date: m.date, type: m.type, reference: asText(m.ref), designation: m.des, quantite: m.q, stockavant: m.before, stockapres: m.after, codescanne: asText(m.code || ''), typedecode: m.kind || codeKind(m.code).type, utilisateur: m.user };
   h.forEach((k, i) => { if (k in map) row[i] = map[k]; }); return row;
 }
 async function logMov(m) {
@@ -650,6 +713,8 @@ function renderHome() {
   $('hUsers').innerHTML = D.users.length ? D.users.map((u, i) => `<button data-i="${i}"><span class="ini">${esc(ini(u))}</span>${esc(u)}</button>`).join('')
     : '<p class="mute" style="grid-column:1/-1">Aucun utilisateur pour l\'instant : créez le premier.</p>';
   $('hUsers').querySelectorAll('button').forEach(b => b.onclick = () => pickUser(D.users[+b.dataset.i]));
+  const dups = findDups();
+  if (!$('hMsg').textContent && dups.length) $('hMsg').innerHTML = `<b style="color:var(--out)">⚠ Doublons dans le fichier Excel :</b> ${dups.map(d => esc(d.join(' = '))).join(' ; ')}. Les mouvements vont sur la première ligne trouvée : supprimez ou renommez les doublons dans Excel.`;
   if (!$('hMsg').textContent && D.usersLocal) $('hMsg').textContent = "Tableau tblUtilisateurs absent du fichier : les utilisateurs sont gardés sur ce téléphone uniquement.";
   if (!D.users.length) openNewUser();
 }
@@ -670,22 +735,54 @@ const touchIdle = () => { lastAct = Date.now(); };
 ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, touchIdle, true));
 setInterval(() => { if (CUR && cfg.idleMin > 0 && Date.now() - lastAct > cfg.idleMin * 60000 && !['home', 'login'].includes(cur)) goHome(`${CUR} déconnecté après ${cfg.idleMin} min d'inactivité.`); }, 20000);
 
-/* ==== Scanner camera (BarcodeDetector natif de Chrome Android) ==== */
+/* ==== Moteur de lecture des codes ==== */
+// 1) lecteur natif de Chrome (BarcodeDetector, depend des services Google Play)
+// 2) relais : ZXing (WebAssembly), charge depuis jsDelivr seulement si necessaire
+const ZXING_URL = 'https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js';
+const WANT = ['qr_code', 'data_matrix', 'aztec', 'pdf417', 'code_128', 'code_39', 'code_93', 'codabar', 'itf', 'ean_13', 'ean_8', 'upc_a', 'upc_e'];
+const KEY_1D = ['ean_13', 'code_128', 'code_39']; // sans eux, le lecteur natif est juge incomplet
+const Engine = {
+  det: null, name: '', formats: [], err: '',
+  async nativeFormats() { if (!('BarcodeDetector' in window)) return null; try { return await window.BarcodeDetector.getSupportedFormats(); } catch { return []; } },
+  async get() {
+    if (this.det) return this.det;
+    const mode = cfg.engine || 'auto', nf = await this.nativeFormats();
+    const nativeOk = nf && nf.includes('qr_code') && KEY_1D.every(f => nf.includes(f));
+    if (mode === 'native' || (mode === 'auto' && nativeOk)) {
+      if (!nf) throw new Error("Le lecteur natif de Chrome n'existe pas sur ce téléphone. Choisissez « Automatique » ou « ZXing » dans Réglages.");
+      this.formats = WANT.filter(f => nf.includes(f)); this.det = new window.BarcodeDetector({ formats: this.formats }); this.name = 'Chrome (natif)';
+    } else {
+      let m; try { m = await import(ZXING_URL); }
+      catch (e) { throw new Error('Impossible de charger le lecteur ZXing (pas d\'accès Internet ?). ' + (e.message || '')); }
+      const zf = await m.BarcodeDetector.getSupportedFormats();
+      this.formats = WANT.filter(f => zf.includes(f)); this.det = new m.BarcodeDetector({ formats: this.formats }); this.name = 'ZXing (intégré)';
+    }
+    return this.det;
+  },
+  reset() { this.det = null; this.name = ''; this.formats = []; }
+};
+
+/* ==== Scanner camera ==== */
 function makeScanner(videoId, onCode, continuous) {
   let stream = null, det = null, loop = null, last = '', lastT = 0;
   return {
     async start() {
       if (stream) return;
-      if (!('BarcodeDetector' in window)) throw new Error('Lecture QR non disponible dans ce navigateur. Utilisez Chrome à jour sur Android, ou la saisie manuelle.');
-      if (!det) { const want = ['qr_code', 'data_matrix', 'code_128', 'code_39', 'ean_13', 'ean_8'];
-        const sup = await BarcodeDetector.getSupportedFormats(); det = new BarcodeDetector({ formats: want.filter(f => sup.includes(f)) }); }
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+      det = await Engine.get();
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       const v = $(videoId); v.srcObject = stream; await v.play();
       const tr = stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
+      if (caps.focusMode && caps.focusMode.includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
       if (videoId === 'vid') $('bTorch').classList.toggle('hide', !caps.torch);
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+      const frame = () => { // image reduite a 1280 px de large : plus rapide, suffisant pour les codes-barres
+        const w = v.videoWidth, h = v.videoHeight; if (!w) return null;
+        const k = Math.min(1, 1280 / w); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cx.drawImage(v, 0, 0, cv.width, cv.height); return cv;
+      };
       const tick = async () => {
         if (!stream) return;
-        try { const r = await det.detect(v); if (r.length) { const c = r[0].rawValue.trim(), t = Date.now();
+        try { const f = frame(); const r = f ? await det.detect(f) : []; if (r.length) { const c = r[0].rawValue.trim(), t = Date.now();
           if (c && (c !== last || t - lastT > 2500)) { last = c; lastT = t; if (!continuous) this.stop(); onCode(c); } } } catch {}
         if (stream) loop = setTimeout(tick, 120);
       };
@@ -700,7 +797,8 @@ const Scan = makeScanner('vid', c => { beep(); handleCode(c); }, false);
 let torchOn = false;
 $('bTorch').onclick = () => { torchOn = !torchOn; Scan.torch(torchOn); };
 async function startCam() {
-  try { await Scan.start(); $('bCam').textContent = 'Arrêter la caméra'; $('scanMsg').textContent = 'Visez le QR code de la pièce.'; }
+  $('scanMsg').textContent = 'Démarrage de la caméra…';
+  try { await Scan.start(); $('bCam').textContent = 'Arrêter la caméra'; $('scanMsg').textContent = `Visez le QR code ou le code-barres (lecteur : ${Engine.name}).`; }
   catch (e) { $('scanMsg').textContent = e.name === 'NotAllowedError' ? "Accès à la caméra refusé : autorisez-le dans les paramètres du site." : e.message; }
 }
 $('bCam').onclick = () => { if (Scan.on) { Scan.stop(); $('bCam').textContent = 'Démarrer la caméra'; } else startCam(); };
@@ -849,13 +947,15 @@ function openForm(it, code) {
 }
 $('bEdit').onclick = () => openForm(P.it, '');
 $('bFCancel').onclick = () => F.edit ? openProd(F.edit.ref, P.code) : backToScan();
+let saving = false;
 $('bFSave').onclick = async () => {
+  if (saving) return;
   const ref = $('fRef').value.trim(), des = $('fDes').value.trim(), prixS = $('fPrix').value.trim();
   const parts = [$('fR').value, $('fE').value, $('fN').value], emp = parts.every(Boolean) ? parts.join('-') : '';
   if (parts.some(Boolean) && !emp) return toast("Emplacement incomplet : choisissez rangée, étagère et niveau (ou aucun).", 'err');
   if (prixS && isNaN(toNum(prixS))) return toast('Prix invalide.', 'err');
   const prix = prixS ? Math.round(toNum(prixS) * 10000) / 10000 : '';
-  busy(true);
+  saving = true; busy(true);
   try {
     const c = D.stock.col;
     if (F.edit) {
@@ -865,18 +965,25 @@ $('bFSave').onclick = async () => {
       toast('Référence mise à jour', 'ok'); openProd(it.ref, P.code);
     } else {
       if (!ref) throw new Error('La référence est obligatoire.');
+      if (/^STOCKREF:/i.test(ref)) throw new Error('Une référence ne peut pas commencer par STOCKREF:.');
       const q = parseInt($('fQte').value, 10) || 0; if (q < 0) throw new Error('Quantité invalide.');
-      await loadStock(); if (findRef(ref)) throw new Error(`La référence ${ref} existe déjà.`);
+      await loadStock();
+      const sim = similarRefs(ref);
+      if (sim.length) throw new Error(sim.some(i => i.ref.toLowerCase() === ref.toLowerCase())
+        ? `La référence ${sim[0].ref} existe déjà.`
+        : `Doublon refusé : « ${ref} » correspond à la référence existante « ${sim[0].ref} » (seuls les espaces, tirets, points, majuscules ou zéros de tête diffèrent).`);
       const vals = new Array(D.stock.width).fill('');
-      vals[c.ref] = ref; vals[c.qte] = q; if (c.des >= 0) vals[c.des] = des; if (c.prix >= 0) vals[c.prix] = prix; if (c.emp >= 0) vals[c.emp] = emp;
+      vals[c.ref] = asText(ref); vals[c.qte] = q; if (c.des >= 0) vals[c.des] = des; if (c.prix >= 0) vals[c.prix] = prix; if (c.emp >= 0) vals[c.emp] = emp;
       const blank = D.stock.rows.find(r => r.values.every(x => x === '' || x == null));
       if (blank) { await G.rowPatch(T_STOCK, blank.index, vals); blank.values = vals; }
-      else { await G.rowsAdd(T_STOCK, [vals]); await loadStock(); }
+      else await G.rowsAdd(T_STOCK, [vals]);
+      await loadStock();
+      if (similarRefs(ref).length > 1) toast(`Attention : ${ref} a été créée au même moment sur un autre appareil. Supprimez une des deux lignes dans Excel.`, 'warn');
       if (F.code && !isLabel(F.code)) { await loadCodes(); if (!D.codes.has(F.code)) await addCodes([[F.code, ref]]); }
       if (q > 0) await logMov({ date: nowStr(), type: 'Entrée', ref, des, q, before: 0, after: q, code: F.code, user: curUser() });
-      hdr(); toast(`Référence ${ref} créée`, 'ok'); openProd(ref, F.code);
+      hdr(); if (similarRefs(ref).length <= 1) toast(`Référence ${ref} créée`, 'ok'); openProd(ref, F.code);
     }
-  } catch (e) { fail(e); } finally { busy(false); }
+  } catch (e) { fail(e); } finally { saving = false; busy(false); }
 };
 
 /* ==== Enregistrement de plusieurs codes pieces (reception) ==== */
@@ -906,7 +1013,7 @@ $('bMEnd').onclick = async () => { await Multi.done(); openProd(Multi.ref, P.cod
 
 /* ==== Etiquettes ==== */
 const sel = new Map(); // ref -> copies
-const LF = ['c', 'r', 'w', 'h', 'mt', 'ml', 'gx', 'gy'];
+const LF = ['c', 'r', 'w', 'h', 'mt', 'ml', 'gx', 'gy', 'q', 'mr'];
 function renderLabels() {
   if (!D.loaded) return;
   LF.forEach(k => $('l' + k).value = cfg.label[k]);
@@ -924,7 +1031,8 @@ function lsum() {
   $('lSum').textContent = `${sel.size} référence(s), ${n} étiquette(s), ${n ? Math.ceil((n + st) / per) : 0} planche(s) de ${per}.`;
 }
 $('lSearch').oninput = renderLabels; $('lNoCode').onchange = renderLabels; $('lstart').oninput = lsum;
-LF.forEach(k => $('l' + k).onchange = () => { const v = parseFloat($('l' + k).value); if (!isNaN(v) && v >= 0) { cfg.label[k] = (k === 'c' || k === 'r') ? Math.max(1, Math.round(v)) : v; saveCfg(); } lsum(); });
+LF.forEach(k => $('l' + k).onchange = () => { let v = parseFloat($('l' + k).value);
+  if (!isNaN(v) && v >= 0) { if (k === 'c' || k === 'r') v = Math.max(1, Math.round(v)); if (k === 'q') v = Math.min(30, Math.max(10, v)); cfg.label[k] = v; $('l' + k).value = v; saveCfg(); } lsum(); });
 $('bPrint').onclick = () => {
   const L = cfg.label, per = L.c * L.r, list = [];
   items().forEach(i => { for (let n = 0; n < (sel.get(i.ref) || 0); n++) list.push(i); });
@@ -938,12 +1046,12 @@ $('bPrint').onclick = () => {
     for (let s = 0; s < per; s++, slot) {
       const gi = p * per + s; if (gi < start || gi >= total) continue;
       const it = list[gi - start], c = s % L.c, r = Math.floor(s / L.c);
-      if (!svgCache.has(it.ref)) svgCache.set(it.ref, QR.svg(LABEL_PREFIX + it.ref, 1));
-      html += `<div class="lab${out ? ' outline' : ''}" style="left:${L.ml + c * (L.w + L.gx)}mm;top:${L.mt + r * (L.h + L.gy)}mm;width:${L.w}mm;height:${L.h}mm">${svgCache.get(it.ref)}<div class="lt"><div class="lr">${esc(it.ref)}</div><div class="ld">${esc(it.des)}</div><div class="le">${esc(it.emp)}</div></div></div>`;
+      html += `<div style="position:absolute;left:${L.ml + c * (L.w + L.gx)}mm;top:${L.mt + r * (L.h + L.gy)}mm">${Labels.html(it, L, LABEL_PREFIX, out)}</div>`;
     }
     html += '</div>';
   }
   $('print').innerHTML = html;
+  Labels.fit($('print')); // tailles de police calculees sur la mise en page reelle
   setTimeout(() => window.print(), 100);
 };
 
@@ -972,11 +1080,20 @@ $('bHRefresh').onclick = renderHist;
 function renderSet() {
   $('cTenant').value = cfg.tenantId; $('cClient').value = cfg.clientId; $('cPath').value = cfg.filePath; $('cBase').value = cfg.graphBase;
   $('cRedir').textContent = Auth.redirect; $('cAuto').checked = cfg.autoCam; $('cSound').checked = cfg.sound;
-  $('cIdle').value = cfg.idleMin;
+  $('cIdle').value = cfg.idleMin; $('cEngine').value = cfg.engine || 'auto';
   $('cUser').textContent = (CUR ? `Utilisateur : ${CUR} · ` : '') + (Auth.user() ? `Compte Microsoft : ${Auth.user()}` : 'Non connecté'); pend();
 }
 $('cAuto').onchange = () => { cfg.autoCam = $('cAuto').checked; saveCfg(); };
 $('cSound').onchange = () => { cfg.sound = $('cSound').checked; saveCfg(); };
+$('cEngine').onchange = () => { cfg.engine = $('cEngine').value; saveCfg(); Engine.reset(); Scan.stop(); $('cDiag').textContent = 'Lecteur changé : il sera utilisé au prochain démarrage de la caméra.'; };
+$('bDiag').onclick = async () => {
+  $('cDiag').textContent = 'Analyse…';
+  const nf = await Engine.nativeFormats();
+  let t = 'Lecteur natif Chrome : ' + (nf === null ? 'absent' : nf.length ? nf.join(', ') : 'présent mais aucun format') + '.';
+  try { Engine.reset(); await Engine.get(); t += `\nUtilisé : ${Engine.name}, ${Engine.formats.length} formats (${Engine.formats.join(', ')}).`; }
+  catch (e) { t += '\nErreur : ' + e.message; }
+  $('cDiag').textContent = t;
+};
 $('cIdle').onchange = () => { const v = parseInt($('cIdle').value, 10); cfg.idleMin = isNaN(v) || v < 0 ? 0 : v; saveCfg(); };
 $('bChUser').onclick = () => goHome();
 $('bCSave').onclick = async () => {
@@ -984,7 +1101,7 @@ $('bCSave').onclick = async () => {
   cfg.tenantId = $('cTenant').value.trim(); cfg.clientId = $('cClient').value.trim(); cfg.filePath = $('cPath').value.trim(); cfg.graphBase = $('cBase').value.trim(); saveCfg();
   D.loaded = false; D.movHeaders = null;
   if (changedAuth || !store.get('tok')) { store.del('tok'); return Auth.login(); }
-  try { await loadAll(); $('cMsg').textContent = `OK : ${items().length} références, ${D.codes.size} codes pièces, ${D.users.length} utilisateur(s).`; toast('Connexion au fichier réussie', 'ok'); }
+  try { await loadAll(); const dd = findDups(); $('cMsg').textContent = `OK : ${items().length} références, ${D.codes.size} codes pièces, ${D.users.length} utilisateur(s).` + (dd.length ? ` ⚠ Doublons : ${dd.map(d => d.join(' = ')).join(' ; ')}` : ''); toast('Connexion au fichier réussie', 'ok'); }
   catch (e) { $('cMsg').textContent = e.message; fail(e); }
 };
 $('bReload').onclick = async () => { try { D.movHeaders = null; await loadAll(); toast('Données rechargées', 'ok'); } catch (e) { fail(e); } };
