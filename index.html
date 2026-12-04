@@ -217,9 +217,12 @@ header .st{cursor:pointer}
   <div class="card">
     <h2>Étiquettes QR (planche A4)</h2>
     <p class="mute">Mise en page : QR en haut à gauche, référence à sa droite, désignation en dessous. Le QR imprimé contient <span class="code">STOCKREF:</span> suivi de la référence. L'application le distingue ainsi des codes pièces fournisseur et le reconnaît sans association.</p>
-    <input id="lSearch" placeholder="Filtrer" autocomplete="off">
+    <label>Zone de stockage</label>
+    <div class="row"><select id="lfR"></select><select id="lfE"></select><select id="lfN"></select></div>
+    <input id="lSearch" placeholder="Filtrer par texte" autocomplete="off" style="margin-top:8px">
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lNoCode" style="width:20px;height:20px" checked> Seulement les références sans code pièce associé</label>
     <div class="row" style="margin-top:6px"><button class="btn sec" id="lAll" style="margin:0">Tout cocher</button><button class="btn sec" id="lNone" style="margin:0">Tout décocher</button></div>
+    <p class="mute" id="lCount" style="margin:6px 0 0"></p>
     <div class="list" id="lList" style="max-height:45vh;overflow:auto;margin-top:6px"></div>
   </div>
   <div class="card">
@@ -1014,12 +1017,28 @@ $('bMEnd').onclick = async () => { await Multi.done(); openProd(Multi.ref, P.cod
 /* ==== Etiquettes ==== */
 const sel = new Map(); // ref -> copies
 const LF = ['c', 'r', 'w', 'h', 'mt', 'ml', 'gx', 'gy', 'q', 'mr'];
+// Filtre par zone : rangee / etagere / niveau (chacun optionnel), liste triee par emplacement
+const zoneOpts = (id, first, vals) => $(id).innerHTML = `<option value="">${first}</option>` + vals.map(v => `<option>${v}</option>`).join('');
+zoneOpts('lfR', 'Rangée : toutes', ['∅ sans emplacement'].concat(Array.from({ length: 20 }, (_, i) => pad2(i + 1))));
+zoneOpts('lfE', 'Étagère : toutes', Array.from({ length: 20 }, (_, i) => pad2(i + 1)));
+zoneOpts('lfN', 'Niveau : tous', 'ABCDEFGHIJKLMNO'.split(''));
+const empSort = (a, b) => { const x = normEmp(a.emp) || '~', y = normEmp(b.emp) || '~'; return x < y ? -1 : x > y ? 1 : a.ref.localeCompare(b.ref, 'fr', { numeric: true }); };
+function inZone(i) {
+  const r = $('lfR').value, e = $('lfE').value, n = $('lfN').value, emp = normEmp(i.emp);
+  if (r.startsWith('∅')) return !emp;
+  if (!r && !e && !n) return true;
+  if (!emp) return false;
+  const [er, ee, en] = emp.split('-');
+  return (!r || er === r) && (!e || ee === e) && (!n || en === n);
+}
 function renderLabels() {
   if (!D.loaded) return;
   LF.forEach(k => $('l' + k).value = cfg.label[k]);
+  const noEmp = $('lfR').value.startsWith('∅'); $('lfE').disabled = $('lfN').disabled = noEmp;
   const k = norm($('lSearch').value), only = $('lNoCode').checked;
-  const res = items().filter(i => (!only || !D.codesByRef.get(i.ref.toLowerCase())) && (!k || norm(i.ref + ' ' + i.des + ' ' + i.emp).includes(k)));
-  $('lList').innerHTML = res.map((i, n) => `<div class="it"><input type="checkbox" data-n="${n}" ${sel.has(i.ref) ? 'checked' : ''}><div class="t"><b>${esc(i.ref)}</b><span>${esc(i.des)}</span></div><input class="cp" type="number" min="1" data-n="${n}" value="${sel.get(i.ref) || 1}" title="Copies"></div>`).join('') || '<p class="mute">Aucune référence.</p>';
+  const res = items().filter(i => inZone(i) && (!only || !D.codesByRef.get(i.ref.toLowerCase())) && (!k || norm(i.ref + ' ' + i.des + ' ' + i.emp).includes(k))).sort(empSort);
+  $('lList').innerHTML = res.map((i, n) => `<div class="it"><input type="checkbox" data-n="${n}" ${sel.has(i.ref) ? 'checked' : ''}><div class="t"><b>${esc(i.ref)}</b><span>${esc(i.des)}</span></div><span class="tag">${esc(normEmp(i.emp) || i.emp || '—')}</span><input class="cp" type="number" min="1" data-n="${n}" value="${sel.get(i.ref) || 1}" title="Copies"></div>`).join('') || '<p class="mute">Aucune référence dans cette sélection.</p>';
+  $('lCount').textContent = `${res.length} référence(s) affichée(s)`;
   $('lList').querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => { const it = res[+cb.dataset.n]; if (cb.checked) sel.set(it.ref, +cb.parentNode.querySelector('.cp').value || 1); else sel.delete(it.ref); lsum(); });
   $('lList').querySelectorAll('.cp').forEach(cp => cp.onchange = () => { const it = res[+cp.dataset.n]; if (sel.has(it.ref)) sel.set(it.ref, Math.max(1, +cp.value || 1)); lsum(); });
   $('lAll').onclick = () => { res.forEach(i => sel.set(i.ref, sel.get(i.ref) || 1)); renderLabels(); };
@@ -1030,12 +1049,13 @@ function lsum() {
   const n = [...sel.values()].reduce((a, b) => a + b, 0), per = cfg.label.c * cfg.label.r, st = Math.max(1, +$('lstart').value || 1) - 1;
   $('lSum').textContent = `${sel.size} référence(s), ${n} étiquette(s), ${n ? Math.ceil((n + st) / per) : 0} planche(s) de ${per}.`;
 }
+['lfR', 'lfE', 'lfN'].forEach(id => $(id).onchange = () => { if (sel.size) toast('Sélection vidée : nouvelle zone.', ''); sel.clear(); renderLabels(); });
 $('lSearch').oninput = renderLabels; $('lNoCode').onchange = renderLabels; $('lstart').oninput = lsum;
 LF.forEach(k => $('l' + k).onchange = () => { let v = parseFloat($('l' + k).value);
   if (!isNaN(v) && v >= 0) { if (k === 'c' || k === 'r') v = Math.max(1, Math.round(v)); if (k === 'q') v = Math.min(30, Math.max(10, v)); cfg.label[k] = v; $('l' + k).value = v; saveCfg(); } lsum(); });
 $('bPrint').onclick = () => {
   const L = cfg.label, per = L.c * L.r, list = [];
-  items().forEach(i => { for (let n = 0; n < (sel.get(i.ref) || 0); n++) list.push(i); });
+  items().sort(empSort).forEach(i => { for (let n = 0; n < (sel.get(i.ref) || 0); n++) list.push(i); });
   if (!list.length) return toast('Cochez au moins une référence.', 'err');
   if (L.ml + L.c * L.w + (L.c - 1) * L.gx > 210.5 || L.mt + L.r * L.h + (L.r - 1) * L.gy > 297.5) return toast('Le format dépasse la feuille A4 : vérifiez les dimensions.', 'err');
   const start = Math.max(1, +$('lstart').value || 1) - 1, svgCache = new Map(), out = $('lOutline').checked;
