@@ -15,7 +15,7 @@ header h1{font-size:18px;margin:0;flex:1}
 header .st{font-size:12px;opacity:.85;text-align:right}
 main{padding:12px 12px 96px;max-width:640px;margin:0 auto}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;padding:10px 2px 12px;font-size:12px;color:var(--mute)}
+nav button{flex:1;border:0;background:none;padding:10px 1px 12px;font-size:11px;color:var(--mute);min-width:0}
 nav button b{display:block;font-size:20px;line-height:1.1}
 nav button.on{color:var(--pri);font-weight:600}
 .card{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -78,7 +78,34 @@ header .st{cursor:pointer}
   #print{display:block;position:static;width:auto}
   .sheet{width:210mm;height:297mm;position:relative;overflow:hidden;page-break-after:always;break-after:page}
   .sheet:last-child{page-break-after:auto;break-after:auto}
+  .xt{page:xt}
 }
+@page xt{size:A4;margin:12mm 10mm 14mm}
+.xt{font:9pt Arial,Helvetica,sans-serif;color:#000;background:#fff}
+.xt h1{font-size:15pt;margin:0 0 1mm}
+.xt .meta{font-size:9pt;color:#333;margin-bottom:3mm}
+.xt .tot{display:flex;gap:6mm;border:.3mm solid #000;padding:2mm 3mm;margin-bottom:4mm;font-size:10pt}
+.xt .tot b{font-size:12pt}
+.xt table{width:100%;border-collapse:collapse}
+.xt thead{display:table-header-group}
+.xt tr{break-inside:avoid}
+.xt th{background:#1f3a5f;color:#fff;text-align:left;padding:1.4mm 1.6mm;font-size:8.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.xt td{padding:1.1mm 1.6mm;border-bottom:.2mm solid #ccc;vertical-align:top}
+.xt tbody tr:nth-child(even) td{background:#f3f5f8;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.xt .n{text-align:right;white-space:nowrap}
+.xt tr.tt td{font-weight:700;border-top:.4mm solid #000;border-bottom:0;background:#fff!important}
+.xt .warn{color:#b45309}
+.xtot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0}
+.xtot div{background:var(--bg);border-radius:10px;padding:8px;text-align:center}
+.xtot small{display:block;color:var(--mute);font-size:12px}
+.xtot span{font:700 17px system-ui,sans-serif}
+.xtot .big{grid-column:1/-1;background:#ecfdf5}
+.xtot .big span{font-size:24px;color:var(--in)}
+.xtab{width:100%;border-collapse:collapse;font-size:13px}
+.xtab th{text-align:left;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);padding:6px 4px;position:sticky;top:0;background:#fff}
+.xtab td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:top}
+.xtab .n,.xtab .e{text-align:right;white-space:nowrap}
+.xtab .e{text-align:left}
 .lab{position:absolute;display:flex;align-items:center;gap:2mm;padding:2mm;overflow:hidden;font-family:Arial,sans-serif;color:#000}
 .lab svg{flex:none;height:100%;width:auto}
 .lab .lt{min-width:0;flex:1}
@@ -217,7 +244,7 @@ header .st{cursor:pointer}
   <div class="card">
     <h2>Étiquettes QR (planche A4)</h2>
     <p class="mute">Mise en page : QR en haut à gauche, référence à sa droite, désignation en dessous. Le QR imprimé contient <span class="code">STOCKREF:</span> suivi de la référence. L'application le distingue ainsi des codes pièces fournisseur et le reconnaît sans association.</p>
-    <label>Zone de stockage</label>
+    <label>Zone de stockage (non choisi = tout)</label>
     <div class="row"><select id="lfR"></select><select id="lfE"></select><select id="lfN"></select></div>
     <input id="lSearch" placeholder="Filtrer par texte" autocomplete="off" style="margin-top:8px">
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lNoCode" style="width:20px;height:20px" checked> Seulement les références sans code pièce associé</label>
@@ -237,6 +264,30 @@ header .st{cursor:pointer}
     <p class="mute" id="lSum"></p>
     <button class="btn" id="bPrint">Imprimer / enregistrer en PDF</button>
   </div>
+</section>
+
+<!-- EXTRACT -->
+<section id="v-ext" class="hide">
+  <div class="card">
+    <h2>Extraction du stock</h2>
+    <label>Zone de stockage (non choisi = tout)</label>
+    <div class="row"><select id="xfR"></select><select id="xfE"></select><select id="xfN"></select></div>
+    <input id="xSearch" placeholder="Filtrer par texte (référence, désignation)" autocomplete="off" style="margin-top:8px">
+    <div class="row" style="margin-top:4px">
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:8px 0 0"><input type="checkbox" id="xNZ" style="width:20px;height:20px;flex:none"> Masquer les stocks à 0</label>
+      <div><label for="xSort" style="margin-top:4px">Trier par</label><select id="xSort"><option value="emp">Emplacement</option><option value="ref">Référence</option><option value="val">Valeur décroissante</option></select></div>
+    </div>
+    <div class="xtot">
+      <div class="big"><small>Valeur du stock sélectionné (prix d'achat × quantité)</small><span id="xVal">—</span></div>
+      <div><small>Références</small><span id="xRefs">—</span></div>
+      <div><small>Pièces</small><span id="xPcs">—</span></div>
+      <div><small>Sans prix</small><span id="xNoP">—</span></div>
+    </div>
+    <p class="mute" id="xInfo"></p>
+    <button class="btn" id="bXPdf">Générer le PDF</button>
+    <button class="btn sec" id="bXRef">Actualiser depuis Excel</button>
+  </div>
+  <div class="card" style="padding:8px"><div style="max-height:50vh;overflow:auto"><table class="xtab" id="xTab"></table></div></div>
 </section>
 
 <!-- HISTORIQUE -->
@@ -282,6 +333,7 @@ header .st{cursor:pointer}
   <button data-v="scan" class="on"><b>⌖</b>Scanner</button>
   <button data-v="search"><b>⌕</b>Chercher</button>
   <button data-v="lab"><b>▦</b>Étiquettes</button>
+  <button data-v="ext"><b>€</b>Extract</button>
   <button data-v="hist"><b>☰</b>Historique</button>
   <button data-v="set"><b>⚙</b>Réglages</button>
 </nav>
@@ -704,7 +756,7 @@ function show(v) {
   document.querySelectorAll('main>section').forEach(s => s.classList.toggle('hide', s.id !== 'v-' + v));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   cur = v; window.scrollTo(0, 0);
-  ({ home: renderHome, search: renderSearch, lab: renderLabels, hist: renderHist, set: renderSet }[v] || (() => {}))();
+  ({ home: renderHome, search: renderSearch, lab: renderLabels, ext: openExtract, hist: renderHist, set: renderSet }[v] || (() => {}))();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
 
@@ -1019,12 +1071,17 @@ const sel = new Map(); // ref -> copies
 const LF = ['c', 'r', 'w', 'h', 'mt', 'ml', 'gx', 'gy', 'q', 'mr'];
 // Filtre par zone : rangee / etagere / niveau (chacun optionnel), liste triee par emplacement
 const zoneOpts = (id, first, vals) => $(id).innerHTML = `<option value="">${first}</option>` + vals.map(v => `<option>${v}</option>`).join('');
-zoneOpts('lfR', 'Rangée : toutes', ['∅ sans emplacement'].concat(Array.from({ length: 20 }, (_, i) => pad2(i + 1))));
-zoneOpts('lfE', 'Étagère : toutes', Array.from({ length: 20 }, (_, i) => pad2(i + 1)));
-zoneOpts('lfN', 'Niveau : tous', 'ABCDEFGHIJKLMNO'.split(''));
+['lf', 'xf'].forEach(p => {
+  zoneOpts(p + 'R', 'Rangée', ['∅ sans emplacement'].concat(Array.from({ length: 20 }, (_, i) => pad2(i + 1))));
+  zoneOpts(p + 'E', 'Étagère', Array.from({ length: 20 }, (_, i) => pad2(i + 1)));
+  zoneOpts(p + 'N', 'Niveau', 'ABCDEFGHIJKLMNO'.split(''));
+});
 const empSort = (a, b) => { const x = normEmp(a.emp) || '~', y = normEmp(b.emp) || '~'; return x < y ? -1 : x > y ? 1 : a.ref.localeCompare(b.ref, 'fr', { numeric: true }); };
-function inZone(i) {
-  const r = $('lfR').value, e = $('lfE').value, n = $('lfN').value, emp = normEmp(i.emp);
+function zoneText(p) { const r = $(p + 'R').value, e = $(p + 'E').value, n = $(p + 'N').value;
+  if (r.startsWith('∅')) return 'références sans emplacement'; if (!r && !e && !n) return 'tout le magasin';
+  return [r && 'rangée ' + r, e && 'étagère ' + e, n && 'niveau ' + n].filter(Boolean).join(', '); }
+function inZone(i, p = 'lf') {
+  const r = $(p + 'R').value, e = $(p + 'E').value, n = $(p + 'N').value, emp = normEmp(i.emp);
   if (r.startsWith('∅')) return !emp;
   if (!r && !e && !n) return true;
   if (!emp) return false;
@@ -1072,6 +1129,45 @@ $('bPrint').onclick = () => {
   }
   $('print').innerHTML = html;
   Labels.fit($('print')); // tailles de police calculees sur la mise en page reelle
+  setTimeout(() => window.print(), 100);
+};
+
+/* ==== Extract : valeur du stock et PDF ==== */
+const eur = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+const hasPrice = i => i.prix !== '' && i.prix != null && !isNaN(toNum(i.prix)) && String(i.prix).trim() !== '';
+const valOf = i => hasPrice(i) ? Math.round(i.qte * toNum(i.prix) * 100) / 100 : 0;
+function extractRows() {
+  const k = norm($('xSearch').value), nz = $('xNZ').checked, srt = $('xSort').value;
+  const rows = items().filter(i => inZone(i, 'xf') && (!nz || i.qte !== 0) && (!k || norm(i.ref + ' ' + i.des).includes(k)));
+  rows.sort(srt === 'ref' ? (a, b) => a.ref.localeCompare(b.ref, 'fr', { numeric: true }) : srt === 'val' ? (a, b) => valOf(b) - valOf(a) || empSort(a, b) : empSort);
+  const tot = { refs: rows.length, pcs: rows.reduce((a, i) => a + i.qte, 0), val: Math.round(rows.reduce((a, i) => a + valOf(i), 0) * 100) / 100, noP: rows.filter(i => !hasPrice(i)).length };
+  return { rows, tot };
+}
+function renderExtract() {
+  if (!D.loaded) return;
+  $('xfE').disabled = $('xfN').disabled = $('xfR').value.startsWith('∅');
+  const { rows, tot } = extractRows();
+  $('xVal').textContent = eur(tot.val); $('xRefs').textContent = tot.refs; $('xPcs').textContent = tot.pcs.toLocaleString('fr-FR'); $('xNoP').textContent = tot.noP;
+  $('xNoP').style.color = tot.noP ? 'var(--inv)' : '';
+  $('xInfo').textContent = `Sélection : ${zoneText('xf')}.` + (tot.noP ? ` ${tot.noP} référence(s) sans prix d'achat ne comptent pas dans la valeur.` : '');
+  $('xTab').innerHTML = '<thead><tr><th>Réf.</th><th>Empl.</th><th class="n">Qté</th><th class="n">Valeur</th></tr></thead><tbody>' +
+    (rows.map(i => `<tr><td><b>${esc(i.ref)}</b><br><span class="mute">${esc(i.des)}</span></td><td class="e">${esc(normEmp(i.emp) || i.emp || '—')}</td><td class="n">${i.qte}</td><td class="n">${hasPrice(i) ? eur(valOf(i)) : '<span style="color:var(--inv)">sans prix</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">Aucune référence dans cette sélection.</td></tr>') + '</tbody>';
+}
+async function openExtract() { renderExtract(); try { await loadStock(); hdr(); if (cur === 'ext') renderExtract(); } catch (e) { fail(e); } }
+['xfR', 'xfE', 'xfN', 'xNZ', 'xSort'].forEach(id => $(id).onchange = renderExtract);
+$('xSearch').oninput = renderExtract;
+$('bXRef').onclick = async () => { busy(true); try { await loadStock(); renderExtract(); toast('Stock actualisé', 'ok'); } catch (e) { fail(e); } finally { busy(false); } };
+$('bXPdf').onclick = () => {
+  const { rows, tot } = extractRows();
+  if (!rows.length) return toast('Aucune référence dans cette sélection.', 'err');
+  const d = new Date(), when = d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const opts = [$('xNZ').checked && 'stocks à 0 masqués', $('xSearch').value.trim() && `filtre « ${$('xSearch').value.trim()} »`].filter(Boolean).join(', ');
+  $('print').innerHTML = `<div class="xt"><h1>Extraction du stock</h1>
+    <div class="meta">${esc(when)} · par ${esc(curUser())} · Sélection : ${esc(zoneText('xf'))}${opts ? ' · ' + esc(opts) : ''}</div>
+    <div class="tot"><div>Valeur du stock<br><b>${eur(tot.val)}</b></div><div>Références<br><b>${tot.refs}</b></div><div>Pièces<br><b>${tot.pcs.toLocaleString('fr-FR')}</b></div>${tot.noP ? `<div class="warn">Sans prix d'achat (non valorisées)<br><b>${tot.noP}</b></div>` : ''}</div>
+    <table><thead><tr><th>Référence</th><th>Désignation</th><th>Emplacement</th><th class="n">Quantité</th><th class="n">Prix d'achat</th><th class="n">Valeur</th></tr></thead><tbody>` +
+    rows.map(i => `<tr><td><b>${esc(i.ref)}</b></td><td>${esc(i.des)}</td><td>${esc(normEmp(i.emp) || i.emp || '')}</td><td class="n">${i.qte}</td><td class="n">${hasPrice(i) ? eur(toNum(i.prix)) : '<span class="warn">—</span>'}</td><td class="n">${hasPrice(i) ? eur(valOf(i)) : '<span class="warn">—</span>'}</td></tr>`).join('') +
+    `<tr class="tt"><td colspan="3">Total (${tot.refs} réf.)</td><td class="n">${tot.pcs.toLocaleString('fr-FR')}</td><td></td><td class="n">${eur(tot.val)}</td></tr></tbody></table></div>`;
   setTimeout(() => window.print(), 100);
 };
 
